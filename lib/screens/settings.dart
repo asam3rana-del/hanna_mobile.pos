@@ -4,7 +4,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 
 import '../db.dart';
 import '../utils.dart';
@@ -42,10 +41,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final name = 'HannaMobile_backup_$stamp.db';
 
       if (Platform.isAndroid || Platform.isIOS) {
-        final tmp = p.join(Directory.systemTemp.path, name);
-        await File(src).copy(tmp);
-        await Share.shareXFiles([XFile(tmp)],
-            text: 'Hanna Mobile POS backup $stamp');
+        final bytes = await File(src).readAsBytes();
+        final saved = await FilePicker.platform.saveFile(
+          dialogTitle: 'Backup kahan save karein?',
+          fileName: name,
+          bytes: bytes,
+        );
+        if (saved != null && mounted) toast(context, 'Backup save ho gaya');
       } else {
         final dir = await FilePicker.platform
             .getDirectoryPath(dialogTitle: 'Backup kahan save karein?');

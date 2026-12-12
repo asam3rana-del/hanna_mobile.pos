@@ -17,8 +17,7 @@ dependencies:
   intl: ^0.19.0
   pdf: ^3.11.1
   printing: ^5.13.2
-  file_picker: ^8.1.2
-  share_plus: ^10.1.4
+  file_picker: ^10.3.3
 
 dev_dependencies:
   flutter_test:
