@@ -26,6 +26,8 @@ jobs:
             [ -f "$f" ] && sed -i -E 's/(applicationId *=? *")com\.hannasolutions\.hanna_mobile"/\1com.hannasolutions.mobile"/' "$f" || true
           done
       - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
