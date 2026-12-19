@@ -13,6 +13,15 @@ on:
         description: 'Flutter version (khali = neeche wala FLUTTER_VERSION). Naya version aazmane ke liye e.g. 3.50.x'
         required: false
         default: ''
+      publish_update:
+        description: 'Build green ho to customers ko update bhejo (hanna-updates release + hanna-mobile.json khud). Pehle khud test karke tick karein.'
+        type: boolean
+        required: false
+        default: false
+      update_notes:
+        description: 'Update mein kya naya hai (customers ko dialog mein dikhega)'
+        required: false
+        default: ''
       accept_new_lockfile:
         description: 'pubspec.yaml badla hai aur nayi pubspec.lock abhi commit nahi hui: is run mein lock check skip (artifact "pubspec-lock" download karke commit karein)'
         type: boolean
@@ -65,12 +74,15 @@ jobs:
           fi
 
       # CI ne jo pubspec.lock banayi, wo download ke liye rakh do (repo mein commit karne ke liye).
+      # Sirf tab jab lock waqai badli ho; storage bhari ho to bhi test na ruke.
       - name: Upload generated pubspec.lock
-        if: always()
+        if: ${{ always() && inputs.accept_new_lockfile }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: pubspec-lock
           path: pubspec.lock
+          retention-days: 3
           if-no-files-found: warn
 
       # Sirf errors/warnings fail karte hain; info-level lints nahi.
@@ -124,6 +136,31 @@ jobs:
 
       # Flutter 3.47 ka `flutter create` dependencies naye patch par upgrade kar deta hai — commit wali lock wapas.
       - run: git checkout -- pubspec.yaml pubspec.lock
+
+      # Gradle Plugin Portal kabhi Kotlin ki POM theek nahi deta ("Could not parse POM … plugins.gradle.org",
+      # "Could not find kotlin-stdlib") — Flutter ka apna gradle build bhi fail. Har build (Flutter ka bhi) ko
+      # Maven Central / Google pehle dikhao; Portal sirf aakhri raasta.
+      - name: Gradle repos (Maven Central pehle)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/hanna-repos.gradle <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          allprojects {
+              buildscript {
+                  repositories {
+                      mavenCentral()
+                      google()
+                  }
+              }
+          }
+          GRADLE
+          cat ~/.gradle/init.d/hanna-repos.gradle
 
       # App icon: Hanna Software Series ka Mobile icon. AppIcon.appiconset ki har PNG ko usi pixel size wali
       # app_icon/ios/icon_<px>.png se badal do (file naam Flutter template ke hi rehte hain).
@@ -206,6 +243,7 @@ jobs:
         with:
           name: ios-build
           path: build/ios/iphoneos/Runner.app
+          retention-days: 3
 
   build-android:
     name: Build Android APK
@@ -272,7 +310,7 @@ jobs:
 
       # Har build ka versionCode badhta hai, taake Android use update maane.
       # Gradle signing passwords System.getenv() se padhta hai, isliye yahan bhi env zaroori hai.
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -281,9 +319,10 @@ jobs:
         with:
           name: android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 3
 
       # Google Play sirf Android App Bundle (.aab) leta hai. Wahi signing key (upload key) se.
-      - run: flutter build appbundle --release --build-number=${{ github.run_number }}
+      - run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -292,6 +331,7 @@ jobs:
         with:
           name: android-aab
           path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 3
 
   build-windows:
     name: Build Windows (exe)
@@ -403,7 +443,7 @@ jobs:
           }
           Select-String -Path $rc -Pattern 'CompanyName|ProductName|FileDescription'
 
-      - run: flutter build windows --release
+      - run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
 
       # Naye PC par "VCRUNTIME140_1.dll / MSVCP140.dll was not found" na aaye:
       # Visual C++ 2015-2022 runtime DLLs exe ke saath hi rakh do (app-local deployment, Flutter docs wala tareeqa).
@@ -485,13 +525,95 @@ jobs:
           }
           $src = (Resolve-Path build/windows/x64/runner/Release).Path
           $out = Join-Path $PWD 'installer_out'
-          & $iscc "/DAppVersion=$ver" "/DSourceDir=$src" "/DOutDir=$out" windows_assets/installer.iss
+          & $iscc "/DAppVersion=$ver.${{ github.run_number }}" "/DSourceDir=$src" "/DOutDir=$out" windows_assets/installer.iss
           if ($LASTEXITCODE -ne 0) { Write-Error "Inno Setup fail ($LASTEXITCODE)" }
+          # App ke andar update (lib/services/app_update.dart) download ke baad yahi SHA-256 milati hai.
+          Get-FileHash (Join-Path $out 'HannaMobilePOS-Setup.exe') -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLower() } |
+            Set-Content (Join-Path $out 'sha256.txt')
           Get-ChildItem $out
 
       - uses: actions/upload-artifact@v7
         with:
           name: windows-build
+          retention-days: 3
           path: |
             Hanna-Mobile-POS-windows.zip
-            installer_out/HannaMobilePOS-Setup-*.exe
+            installer_out/HannaMobilePOS-Setup.exe
+
+      # publish-update job ke liye (Setup + sha256).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          retention-days: 3
+          path: |
+            installer_out/HannaMobilePOS-Setup.exe
+            installer_out/sha256.txt
+
+  # ---------------------------------------------------------------- customers ko update (khud)
+  # Run workflow mein "publish_update" tick ho aur Android + Windows build green hon to:
+  #   1. asam3rana-del/hanna-updates mein release "mobile-<run>" (app-release.apk + HannaMobilePOS-Setup.exe)
+  #   2. hanna-mobile.json mein android / windows ka naya build, link, sha256 aur notes
+  # Phir 6 ghante mein (ya About > "Check for update" par) sab apps ko "Naya update" — mobile par APK, PC par Setup.
+  # Ek dafa: repo secret UPDATES_TOKEN (fine-grained token, sirf hanna-updates, Contents: Read and write) —
+  # series ki baqi apps wala token hi chal jata hai. Chahein to hanna-updates mein haath se bhi bhej sakte hain (docs/UPDATES.md).
+  publish-update:
+    name: Publish update (hanna-updates)
+    needs: [build-android, build-windows]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_update }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+      UPDATES_REPO: asam3rana-del/hanna-updates
+      BUILD: ${{ github.run_number }}
+      NOTES: ${{ inputs.update_notes }}
+    steps:
+      - name: Token check
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::UPDATES_TOKEN secret nahi mila (Settings > Secrets > Actions). docs/UPDATES.md dekhein."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: android-apk
+          path: dist
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-installer
+          path: dist
+
+      - name: Release banao (APK + Setup)
+        run: |
+          ls -la dist
+          gh release create "mobile-$BUILD" --repo "$UPDATES_REPO" --title "Hanna Mobile POS build $BUILD" --notes "$NOTES" \
+            dist/app-release.apk dist/HannaMobilePOS-Setup.exe
+
+      - name: hanna-mobile.json badlo
+        run: |
+          set -e
+          SHA_FILE=$(gh api "repos/$UPDATES_REPO/contents/hanna-mobile.json" --jq .sha 2>/dev/null || echo "")
+          export WIN_SHA=$(tr -d ' \r\n' < dist/sha256.txt)
+          export APK_SHA=$(sha256sum dist/app-release.apk | cut -d' ' -f1)
+          python3 - <<'PY'
+          import json, os
+          b = int(os.environ["BUILD"]); repo = os.environ["UPDATES_REPO"]; notes = os.environ.get("NOTES", "")
+          base = f"https://github.com/{repo}/releases/download/mobile-{b}/"
+          data = {
+            "android": {"version": f"1.0.{b}", "build": b, "url": base + "app-release.apk",
+                        "sha256": os.environ["APK_SHA"], "notes": notes},
+            "windows": {"version": f"1.0.{b}", "build": b, "url": base + "HannaMobilePOS-Setup.exe",
+                        "sha256": os.environ["WIN_SHA"], "notes": notes},
+            "min_build": 0,
+          }
+          open("hanna-mobile.json", "w").write(json.dumps(data, indent=2) + "\n")
+          PY
+          cat hanna-mobile.json
+          CONTENT=$(base64 -w0 hanna-mobile.json)
+          if [ -n "$SHA_FILE" ]; then
+            gh api -X PUT "repos/$UPDATES_REPO/contents/hanna-mobile.json" -f message="hanna-mobile build-$BUILD" -f content="$CONTENT" -f sha="$SHA_FILE" > /dev/null
+          else
+            gh api -X PUT "repos/$UPDATES_REPO/contents/hanna-mobile.json" -f message="hanna-mobile build-$BUILD" -f content="$CONTENT" > /dev/null
+          fi
+          echo "Update published: Hanna Mobile POS build-$BUILD"

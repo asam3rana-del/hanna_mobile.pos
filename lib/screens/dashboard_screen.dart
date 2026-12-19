@@ -13,6 +13,7 @@ import '../models/product.dart';
 import '../services/biometric.dart';
 import '../services/crash_handler.dart';
 import '../services/crash_reporter.dart';
+import '../services/app_update.dart';
 import '../services/session.dart';
 import '../sync/settings_sync.dart';
 import '../theme/theme_manager.dart';
@@ -128,7 +129,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
       await _checkLastCrash();
       await _licenseGuard();
     });
+    // Naya update (har 6 ghante mein ek dafa, internet ho to) — Hanna series jaisa (docs/UPDATES.md).
+    WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(seconds: 4), () {
+          if (mounted) AppUpdate.checkOnStart(context);
+        }));
   }
+
+  /// Update download chal raha ho to Dashboard par back dabane se app band nahi hoti (download toot jata) —
+  /// sirf peeche chali jati hai.
+  Widget _updateBackGuard(Widget child) => ValueListenableBuilder<double?>(
+        valueListenable: AppUpdate.downloading,
+        builder: (_, v, c) => PopScope(
+          canPop: v == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && AppUpdate.busy) AppUpdate.moveAppToBack();
+          },
+          child: c!,
+        ),
+        child: child,
+      );
 
   /// License / trial dobara check (app din bhar khuli reh sakti hai). Khatam => License screen; 7 din ya kam => yaad dihani.
   Future<void> _licenseGuard() async {
@@ -582,7 +601,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // ------------------------------------------------------------------ build
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _updateBackGuard(_buildBody(context));
+
+  Widget _buildBody(BuildContext context) {
     final p = _p;
     final mq = MediaQuery.of(context);
     if (DesktopPrefs.wide(mq.size.width)) return _desktop(p, mq);

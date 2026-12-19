@@ -16,4 +16,8 @@ class AppInfo {
 
   /// CI: `--dart-define=APP_BUILD=<run number>`; local / purani build par khali.
   static const build = String.fromEnvironment('APP_BUILD');
+
+  /// App ke andar update check (lib/services/app_update.dart, docs/UPDATES.md): public repo `hanna-updates`
+  /// ki `hanna-mobile.json` (series ki baqi apps ki apni files usi repo mein). Khali = check band.
+  static const updateUrl = 'https://raw.githubusercontent.com/asam3rana-del/hanna-updates/main/hanna-mobile.json';
 }

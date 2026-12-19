@@ -41,6 +41,13 @@ Shoe / Bakery / Cloth wali key yahan nahi chalti. Private key `hanna_mobile_lice
 - App icon (HD, series ka andaaz: orange + gold ring + gold H + smartphone): `app_icon/` (SVG master + Android / iOS PNG)
   aur `windows_assets/app_icon.ico`.
 
+## Live update (app ke andar) aur license key (Actions se) — series ki baqi apps jaisa
+- App har 6 ghante `hanna-updates/hanna-mobile.json` dekhti hai; naya build ho to APK / PC Setup khud download aur
+  install. Settings › About › Check for update. Bhejne ka tareeqa: `docs/UPDATES.md` (Build › Run workflow ›
+  `publish_update`, secret `UPDATES_TOKEN`).
+- License key phone se: Actions › **License key** › Run workflow (secret `HANNA_LICENSE_PRIVATE_KEY`) — `docs/LICENSE_GUIDE.md`.
+- CI artifacts 3 din baad khud mit jate hain.
+
 ## Folder structure
 - `lib/` — app (screens, db, sync, backup, services, models, utils, widgets, theme, license, desktop)
 - `test/` — Dart tests (`flutter test`)
@@ -60,7 +67,7 @@ Shoe / Bakery / Cloth wali key yahan nahi chalti. Private key `hanna_mobile_lice
 - `pubspec.lock` repo mein hai; CI lock check karta hai.
 
 ## Windows (PC)
-- Artifact: `HannaMobilePOS-Setup-<version>.exe` (installer) aur `Hanna-Mobile-POS-windows.zip` (portable).
+- Artifact: `HannaMobilePOS-Setup.exe` (installer) aur `Hanna-Mobile-POS-windows.zip` (portable).
 - VC++ runtime bundle, Windows 10/11 64-bit, admin ki zaroorat nahi, ek waqt mein ek hi app (DB mehfooz).
 - Data `%APPDATA%\Hanna Solutions\Hanna Mobile POS` — uninstall / update par nahi mitta; naam **kabhi na badlein**.
 - PC par: sidebar menu, text size (Ctrl + / −), shortcuts (F1). Bluetooth printer / notifications / background sync nahi.

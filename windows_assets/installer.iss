@@ -34,14 +34,15 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutDir}
-OutputBaseFilename=HannaMobilePOS-Setup-{#AppVersion}
+; Naam fix — app ke andar update aur publish-update isi naam ko dhoondte hain.
+OutputBaseFilename=HannaMobilePOS-Setup
 SetupIconFile=app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 ; Chalti app band karwa kar update kare (DB file lock na rahe).
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 
 [Languages]
@@ -59,4 +60,4 @@ Name: "{group}\{#AppName} Uninstall"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Hanna Mobile POS abhi kholein"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "Hanna Mobile POS abhi kholein"; Flags: nowait postinstall
