@@ -31,6 +31,7 @@ import '../widgets/premium_widgets.dart';
 import '../widgets/unit_dialog.dart';
 import '../theme/theme_manager.dart';
 import '../widgets/contact_pick_button.dart';
+import 'mobile_buy_screen.dart';
 
 /// Mirrors PurchaseActivity.kt.
 ///
@@ -701,6 +702,10 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
         if (n.isNotEmpty && !categoryNames.any((e) => e.toLowerCase() == n.toLowerCase())) categoryNames.add(n);
       }
     } catch (_) {}
+    // Tayyar qismen bhi (sirf apni banai hui nahi).
+    for (final c in const ['Cover', 'Glass Protector', 'Charger', 'Data Cable', 'Handsfree', 'Bluetooth', 'Power Bank', 'Battery', 'Memory Card', 'USB', 'Speaker', 'Smart Watch', 'Spare Parts']) {
+      if (!categoryNames.any((e) => e.toLowerCase() == c.toLowerCase())) categoryNames.add(c);
+    }
     var unit = unitNames.contains(_selectedUnit) ? _selectedUnit : unitNames.first;
     var secondaryUnit = 'None';
     var secondaryQty = 0.0;
@@ -726,6 +731,15 @@ class _PurchaseScreenState extends State<PurchaseScreen> with WidgetsBindingObse
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Mobile phone yahan nahi: IMEI ke saath "Buy Mobile" se.
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx, false);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MobileBuyScreen()));
+                  },
+                  icon: const Icon(Icons.smartphone, size: 18),
+                  label: Text(Loc.t('Mobile phone? Add with IMEI', 'موبائل فون؟ IMEI کے ساتھ شامل کریں')),
+                ),
                 TextField(controller: nameCtrl, decoration: InputDecoration(labelText: Loc.t('Product name', 'پروڈکٹ کا نام'))),
                 const SizedBox(height: 12),
                 TextField(
